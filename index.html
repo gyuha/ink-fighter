@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>묵검 (墨劍) — 조선 요괴전</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=East+Sea+Dokdo&family=JetBrains+Mono:wght@500;700&family=Noto+Serif+KR:wght@400;600;700;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+    <div id="popup-layer"></div>
+
+    <!-- TITLE SCREEN -->
+    <section id="title-screen" class="screen active">
+      <div class="title-vignette"></div>
+      <div class="top-right-badge">
+        <span class="badge-rank" id="menu-rank">초입</span>
+        <span class="badge-divider"></span>
+        <span class="badge-souls"><span class="soul-gem">◆</span> <span id="menu-souls">0</span></span>
+      </div>
+
+      <div class="title-left">
+        <div class="title-emblem">
+          <div class="seal-stamp">조선<br />요괴전</div>
+          <div>
+            <h1 class="game-title">묵검</h1>
+            <p class="game-subtitle">INK BLADE · 墨劍</p>
+          </div>
+        </div>
+        <p class="game-tagline">달빛 아래 폐허가 된 사당, 환도와 축지법으로 역병시와 요괴를 베어라.</p>
+
+        <nav class="menu-nav" aria-label="메인 메뉴">
+          <button class="menu-btn primary" id="btn-begin">
+            <span class="menu-mark">刃</span>
+            <span class="menu-text">출정 <em>BEGIN</em></span>
+          </button>
+          <button class="menu-btn" id="btn-upgrades">
+            <span class="menu-mark">修</span>
+            <span class="menu-text">수련 <em>UPGRADES</em></span>
+          </button>
+          <button class="menu-btn" id="btn-book">
+            <span class="menu-mark">錄</span>
+            <span class="menu-text">요괴 도감 <em>BESTIARY</em></span>
+          </button>
+          <button class="menu-btn" id="btn-controls">
+            <span class="menu-mark">訣</span>
+            <span class="menu-text">검법 안내 <em>CONTROLS</em></span>
+          </button>
+          <button class="menu-btn" id="btn-settings">
+            <span class="menu-mark">設</span>
+            <span class="menu-text">설정 <em>SETTINGS</em></span>
+          </button>
+        </nav>
+
+        <div class="weapon-pill" id="menu-style-pill">
+          장착 검법: <strong id="menu-style-name">환도 삼연참</strong>
+        </div>
+      </div>
+
+      <footer class="title-footer">
+        <span>WASD 이동 · 좌클릭/J 베기 · 우클릭/K 선풍참 · SPACE 축지법 · E/L 흘려내기</span>
+      </footer>
+    </section>
+
+    <!-- IN-GAME HUD -->
+    <section id="hud" class="hud hidden">
+      <div class="hud-top-left">
+        <div class="bar-group">
+          <div class="bar-label">
+            <span>기혈 (HP)</span>
+            <span id="hud-hp-text">110 / 110</span>
+          </div>
+          <div class="bar-track hp-track">
+            <div class="bar-fill hp-fill" id="hud-hp-fill"></div>
+          </div>
+        </div>
+        <div class="bar-group compact">
+          <div class="bar-label">
+            <span id="hud-lvl-text">경지 Lv.1</span>
+            <span class="soul-inline">◆ <span id="hud-souls-text">0</span></span>
+          </div>
+          <div class="bar-track xp-track">
+            <div class="bar-fill xp-fill" id="hud-xp-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-top-center">
+        <div class="wave-pill">
+          <span id="hud-chapter">제1장 · 폐허가 된 사당</span>
+          <strong id="hud-wave">제1파 (1/5)</strong>
+          <span class="remain-pill">잔여 <b id="hud-remain">0</b></span>
+        </div>
+
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-header">
+            <span class="boss-hanja" id="boss-hanja">陰府使者</span>
+            <strong id="boss-name">저승사자 대장</strong>
+            <span class="boss-state" id="boss-state"></span>
+          </div>
+          <div class="bar-track boss-hp-track">
+            <div class="bar-fill boss-hp-fill" id="boss-hp-fill"></div>
+          </div>
+          <div class="bar-track boss-posture-track">
+            <div class="bar-fill boss-posture-fill" id="boss-posture-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-top-right">
+        <div id="combo-box" class="combo-box hidden">
+          <span id="combo-num">0</span>
+          <small>연격</small>
+        </div>
+        <button id="btn-pause" class="icon-btn" title="일시정지 (ESC)">Ⅱ</button>
+      </div>
+
+      <div id="wave-banner" class="wave-banner hidden">
+        <div class="banner-sub" id="banner-sub">제1장 · 제1파</div>
+        <div class="banner-title" id="banner-title">폐허가 된 사당</div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="skill-slot" id="slot-atk">
+          <span class="skill-key">J / 좌</span>
+          <span class="skill-kanji">斬</span>
+          <span class="skill-name">삼연참</span>
+        </div>
+        <div class="skill-slot" id="slot-spin">
+          <div class="cd-overlay" id="cd-spin"></div>
+          <span class="skill-key">K / 우</span>
+          <span class="skill-kanji">旋</span>
+          <span class="skill-name">선풍참</span>
+        </div>
+        <div class="skill-slot" id="slot-dash">
+          <div class="cd-overlay" id="cd-dash"></div>
+          <span class="skill-key">SPACE</span>
+          <span class="skill-kanji">縮</span>
+          <span class="skill-name">축지법</span>
+        </div>
+        <div class="skill-slot" id="slot-parry">
+          <div class="cd-overlay" id="cd-parry"></div>
+          <span class="skill-key">E / L</span>
+          <span class="skill-kanji">流</span>
+          <span class="skill-name">흘려내기</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEVEL-UP BOON MODAL -->
+    <div id="modal-levelup" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="modal-kicker" id="lvlup-kicker">경지 상승 · Lv.2</div>
+        <h2 class="modal-title">비급을 선택하라</h2>
+        <div class="boon-grid" id="boon-grid"></div>
+      </div>
+    </div>
+
+    <!-- UPGRADES MODAL -->
+    <div id="modal-upgrades" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="modal-head">
+          <div>
+            <div class="modal-kicker">영구 수련 · UPGRADES</div>
+            <h2 class="modal-title">무사의 수련장</h2>
+          </div>
+          <div class="modal-souls">보유 먹혼 <strong>◆ <span id="upg-souls">0</span></strong></div>
+        </div>
+        <div class="upgrade-grid" id="upgrade-grid"></div>
+        <div class="modal-actions">
+          <button class="ink-btn" data-close="modal-upgrades">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BESTIARY MODAL -->
+    <div id="modal-book" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="modal-head">
+          <div>
+            <div class="modal-kicker">조선 요괴록 · BESTIARY</div>
+            <h2 class="modal-title">요괴 도감</h2>
+          </div>
+          <div class="modal-souls">누적 토벌 <strong id="book-total-kills">0</strong></div>
+        </div>
+        <div class="book-grid" id="book-grid"></div>
+        <div class="modal-actions">
+          <button class="ink-btn" data-close="modal-book">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONTROLS MODAL -->
+    <div id="modal-controls" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-kicker">무사의 검법 · CONTROLS</div>
+        <h2 class="modal-title">전투 요령</h2>
+        <ul class="controls-list">
+          <li><strong>WASD / 방향키</strong><span>8방향 이동</span></li>
+          <li><strong>좌클릭 / J</strong><span>환도 삼연참 (연속 3타, 마지막 타격 강화)</span></li>
+          <li><strong>우클릭 / K</strong><span>선풍참 (360° 광역 회전 베기 · 저주 부적 파괴)</span></li>
+          <li><strong>SPACE / SHIFT</strong><span>축지법 (무적 돌진 + 경로상 적 관통 베기)</span></li>
+          <li><strong>E / L</strong><span>흘려내기 (공격 직전 받아쳐 체간 붕괴 유발!)</span></li>
+          <li><strong>ESC / P</strong><span>일시정지</span></li>
+        </ul>
+        <p class="controls-tip">
+          ※ <b>철갑 강시</b>는 정면 공격을 막아냅니다. 축지법으로 등 뒤를 잡거나 선풍참·흘려내기로 파훼하세요.<br />
+          ※ <b>저승사자 대장</b>의 붉은 명부 파동은 흘려낼 수 없으니 축지법으로 회피하세요.
+        </p>
+        <div class="modal-actions">
+          <button class="ink-btn primary" data-close="modal-controls">확인</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="modal-settings" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-kicker">환경 설정 · SETTINGS</div>
+        <h2 class="modal-title">설정</h2>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>효과음 켜기</span>
+            <input type="checkbox" id="set-sound" checked />
+          </label>
+          <label class="setting-row">
+            <span>음량</span>
+            <input type="range" id="set-volume" min="0" max="1" step="0.05" value="0.75" />
+          </label>
+          <label class="setting-row">
+            <span>타격 화면 진동</span>
+            <input type="checkbox" id="set-shake" checked />
+          </label>
+        </div>
+        <div class="modal-actions space-between">
+          <button class="ink-btn danger" id="btn-reset-save">기록 초기화</button>
+          <button class="ink-btn primary" data-close="modal-settings">저장 후 닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE MODAL -->
+    <div id="modal-pause" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-kicker">일시정지 · PAUSED</div>
+        <h2 class="modal-title">숨 고르기</h2>
+        <div class="modal-actions column">
+          <button class="ink-btn primary" id="btn-resume">전투 계속하기</button>
+          <button class="ink-btn" id="btn-restart-pause">처음부터 다시 출정</button>
+          <button class="ink-btn" id="btn-quit-menu">메인 화면으로</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RUN END MODAL (GAME OVER / VICTORY) -->
+    <div id="modal-end" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-kicker" id="end-kicker">토벌 기록</div>
+        <h2 class="modal-title" id="end-title">전사하였다</h2>
+        <div class="end-stats" id="end-stats"></div>
+        <div class="modal-actions">
+          <button class="ink-btn primary" id="btn-retry">다시 출정</button>
+          <button class="ink-btn" id="btn-end-upgrades">수련장 이동</button>
+          <button class="ink-btn" id="btn-end-menu">메인으로</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
