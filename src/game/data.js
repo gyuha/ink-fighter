@@ -6,8 +6,8 @@ export const CHAPTERS = [
     num: '제1장',
     title: '폐허가 된 사당',
     subtitle: 'Ruined Shrine Courtyard',
-    moonColor: 0xf4efe4,
-    fogColor: 0x0b0d12,
+    moonColor: 0xfbf7ec,
+    fogColor: 0xd8d1c2,
     accentHex: '#2dd4bf',
     waves: [
       { label: '제1파', spawns: [{ type: 'zombie', count: 7 }] },
@@ -22,8 +22,8 @@ export const CHAPTERS = [
     num: '제2장',
     title: '혈월의 후원',
     subtitle: 'Blood-Moon Royal Garden',
-    moonColor: 0xf2c4be,
-    fogColor: 0x110a0d,
+    moonColor: 0xf4b8b0,
+    fogColor: 0xd9c6bf,
     accentHex: '#e63946',
     waves: [
       { label: '제1파', spawns: [{ type: 'zombie', count: 9 }, { type: 'gumiho', count: 3 }] },
@@ -38,8 +38,8 @@ export const CHAPTERS = [
     num: '제3장',
     title: '명부의 문턱',
     subtitle: 'Gate of the Underworld',
-    moonColor: 0xcbe8f0,
-    fogColor: 0x070b10,
+    moonColor: 0xe2f2f7,
+    fogColor: 0xc8d2d8,
     accentHex: '#38bdf8',
     waves: [
       { label: '제1파', spawns: [{ type: 'gangshi', count: 5 }, { type: 'gumiho', count: 5 }, { type: 'gwishin', count: 3 }] },

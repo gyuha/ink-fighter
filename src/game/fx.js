@@ -1,5 +1,31 @@
 // Calligraphic Ink Slash Arcs, Ink Bursts, Telegraphs, Spirit Orbs & Floating Combat Text
 import * as THREE from 'three';
+import { createBrushSlashTexture, createTalismanTexture } from './sumukhwaPass.js';
+
+function createArcRibbonGeo(innerR, outerR, arc, segs = 24) {
+  const geo = new THREE.BufferGeometry();
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const ang = -arc / 2 + u * arc;
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    positions.push(c * innerR, 0, s * innerR);
+    uvs.push(u, 0);
+    positions.push(c * outerR, 0, s * outerR);
+    uvs.push(u, 1);
+    if (i < segs) {
+      const base = i * 2;
+      indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
 
 export class FxManager {
   constructor(scene, camera, overlayEl) {
@@ -44,35 +70,35 @@ export class FxManager {
     const radius = opts.radius || 2.3;
     const arc = opts.arc || Math.PI * 0.85;
     const color = opts.color ?? 0xf5f0e6;
-    const dur = opts.dur || 0.18;
+    const dur = opts.dur || 0.2;
 
-    const geo = new THREE.RingGeometry(radius * 0.42, radius, 22, 1, -arc / 2, arc);
-    geo.rotateX(-Math.PI / 2);
+    const brushTex = createBrushSlashTexture();
+    const geo = createArcRibbonGeo(radius * 0.32, radius * 1.06, arc, 24);
     const mat = new THREE.MeshBasicMaterial({
+      map: brushTex,
       color,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.96,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, opts.y || 1.05, z);
-    // Align ring +X with forward (+Z in Three.js when yaw=0 -> sin(yaw), cos(yaw))
+    mesh.position.set(x, opts.y || 1.08, z);
     mesh.rotation.y = yaw - Math.PI / 2;
     this.scene.add(mesh);
 
-    // Outer black ink trim arc
-    const outerGeo = new THREE.RingGeometry(radius * 0.94, radius * 1.08, 22, 1, -arc / 2, arc);
-    outerGeo.rotateX(-Math.PI / 2);
+    // Offset wet-ink shadow brushstroke underneath
     const outerMat = new THREE.MeshBasicMaterial({
-      color: 0x090a0e,
+      map: brushTex,
+      color: 0x0b0c10,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.78,
       depthWrite: false,
     });
-    const outer = new THREE.Mesh(outerGeo, outerMat);
-    outer.position.y = -0.02;
+    const outer = new THREE.Mesh(geo, outerMat);
+    outer.position.y = -0.05;
+    outer.scale.setScalar(1.07);
     mesh.add(outer);
 
     this.slashes.push({
@@ -192,10 +218,15 @@ export class FxManager {
   spawnProjectile(x, z, vx, vz, opts = {}) {
     const color = opts.color ?? 0x38bdf8;
     const r = opts.radius || 0.34;
-    const mat = new THREE.MeshBasicMaterial({ color });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, r * 0.25, r * 2.1), mat);
+    const mat = new THREE.MeshBasicMaterial({
+      map: createTalismanTexture(),
+      color: opts.color === 0xe63946 ? 0xff9e9e : 0xdff6ff,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(r * 1.15, r * 2.2), mat);
+    mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, 1.0, z);
-    mesh.rotation.y = Math.atan2(vx, vz);
+    mesh.rotation.z = -Math.atan2(vx, vz);
     this.scene.add(mesh);
     this.projectiles.push({
       mesh,

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CHAPTERS, ENEMY_DEFS, BOONS } from './data.js';
 import { createArena, createWarriorMesh, createEnemyMesh } from './inkArt.js';
+import { SumukhwaPostProcessor } from './sumukhwaPass.js';
 import { FxManager } from './fx.js';
 import { recordEnemySeen, recordEnemyKill, writeSave } from './storage.js';
 
@@ -67,18 +68,18 @@ export class InkBladeEngine {
     this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0b0d12);
-    this.scene.fog = new THREE.FogExp2(0x0b0d12, 0.017);
+    this.scene.background = new THREE.Color(0xd8d1c2);
+    this.scene.fog = new THREE.FogExp2(0xd8d1c2, 0.0115);
 
-    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 160);
+    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 180);
     this.camera.position.set(0, 18, 16);
     this.camera.lookAt(0, 0, 0);
 
     // High-contrast moonlit Sumukhwa lighting
-    const hemi = new THREE.HemisphereLight(0xf2efe8, 0x161922, 0.95);
+    const hemi = new THREE.HemisphereLight(0xf6f2e8, 0x262932, 1.15);
     this.scene.add(hemi);
 
-    const moonLight = new THREE.DirectionalLight(0xfaf6ec, 1.55);
+    const moonLight = new THREE.DirectionalLight(0xfcf8ee, 1.65);
     moonLight.position.set(12, 26, -14);
     moonLight.castShadow = true;
     moonLight.shadow.mapSize.set(1024, 1024);
@@ -91,9 +92,11 @@ export class InkBladeEngine {
     moonLight.shadow.camera.bottom = -d;
     this.scene.add(moonLight);
 
-    const rimLight = new THREE.DirectionalLight(0x2dd4bf, 0.45);
+    const rimLight = new THREE.DirectionalLight(0x2dd4bf, 0.42);
     rimLight.position.set(-16, 10, 18);
     this.scene.add(rimLight);
+
+    this.post = new SumukhwaPostProcessor(this.renderer);
   }
 
   _spawnMenuHero() {
@@ -136,6 +139,7 @@ export class InkBladeEngine {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.post.resize(window.innerWidth, window.innerHeight);
     };
     window.addEventListener('resize', this._onResize);
 
@@ -764,7 +768,7 @@ export class InkBladeEngine {
 
     if (this.state === 'menu') {
       this._updateMenuScene(rawDt);
-      this.renderer.render(this.scene, this.camera);
+      this.post.render(this.scene, this.camera, this.time);
       return;
     }
 
@@ -794,7 +798,7 @@ export class InkBladeEngine {
       this._emitHud();
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this.post.render(this.scene, this.camera, this.time);
   }
 
   _updateMenuScene(dt) {

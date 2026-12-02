@@ -1,15 +1,23 @@
-// Procedural Sumukhwa (Korean Ink-Wash) 3D Materials, Characters & Ruined Joseon Shrine Arena
+// Authentic Sumukhwa (한국 수묵화) 3D Models, Curved Korean Weapons & Sansuhwa Shrine Arena
 import * as THREE from 'three';
+import {
+  createHanjiTexture,
+  createInkWashTexture,
+  createTalismanTexture,
+  createMoonTexture,
+} from './sumukhwaPass.js';
 
 let _toonGrad = null;
-function getToonGradient() {
+function getSumiGradient() {
   if (_toonGrad) return _toonGrad;
+  // 4-step ink-wash gradation (농묵 -> 중묵 -> 담묵 -> 한지 여백)
   const data = new Uint8Array([
-    36, 36, 42, 255,
-    135, 134, 130, 255,
-    244, 240, 232, 255,
+    32, 32, 36, 255,
+    108, 106, 102, 255,
+    186, 182, 172, 255,
+    248, 244, 234, 255,
   ]);
-  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
@@ -18,9 +26,11 @@ function getToonGradient() {
 }
 
 export function inkMat(color, opts = {}) {
+  const washKey = opts.darkWash ? 'dark' : 'mid';
   return new THREE.MeshToonMaterial({
     color,
-    gradientMap: getToonGradient(),
+    map: opts.map !== undefined ? opts.map : createInkWashTexture(washKey),
+    gradientMap: getSumiGradient(),
     emissive: opts.emissive || 0x000000,
     emissiveIntensity: opts.emissiveIntensity ?? 0,
     side: opts.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
@@ -30,16 +40,77 @@ export function inkMat(color, opts = {}) {
 }
 
 const OUTLINE_MAT = new THREE.MeshBasicMaterial({
-  color: 0x07080b,
+  color: 0x0c0d11,
   side: THREE.BackSide,
 });
 
-export function addInkOutline(mesh, scale = 1.075) {
+export function addInkOutline(mesh, scale = 1.065) {
   const out = new THREE.Mesh(mesh.geometry, OUTLINE_MAT);
   out.scale.setScalar(scale);
   out.renderOrder = -1;
   mesh.add(out);
   return out;
+}
+
+// Helper: Curved Korean Sword Blade (환도 / 월도) via ExtrudeGeometry
+function createCurvedBladeGeo(isWoldo = false) {
+  const s = new THREE.Shape();
+  if (!isWoldo) {
+    // Graceful curved Joseon Hwando (환도)
+    s.moveTo(0, 0);
+    s.quadraticCurveTo(0.06, 0.72, 0.24, 1.48);
+    s.lineTo(0.14, 1.58);
+    s.quadraticCurveTo(-0.02, 0.76, -0.05, 0);
+    s.closePath();
+  } else {
+    // Broad crescent Woldo (월도) glaive blade
+    s.moveTo(0, 0);
+    s.quadraticCurveTo(0.16, 0.65, 0.36, 1.25);
+    s.quadraticCurveTo(0.24, 1.42, 0.04, 1.38);
+    s.quadraticCurveTo(-0.06, 0.65, -0.08, 0);
+    s.closePath();
+  }
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.032,
+    bevelEnabled: false,
+    curveSegments: 10,
+  });
+  geo.center();
+  // Orient blade along +Z, curved upward/sideways
+  geo.rotateX(Math.PI / 2);
+  geo.rotateZ(Math.PI / 2);
+  return geo;
+}
+
+// Helper: Arched traditional Korean Gat (갓) brim via LatheGeometry
+function createGatBrimGeo(radius = 0.72) {
+  const pts = [
+    new THREE.Vector2(0.18, 0.05),
+    new THREE.Vector2(radius * 0.55, 0.045),
+    new THREE.Vector2(radius * 0.85, 0.015),
+    new THREE.Vector2(radius, -0.045),
+  ];
+  return new THREE.LatheGeometry(pts, 20);
+}
+
+// Helper: Curved brush-stroke tail/horn via TubeGeometry
+function createCurvedTubeGeo(points, rStart = 0.08, rEnd = 0.012, segs = 10) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const geo = new THREE.TubeGeometry(curve, segs, rStart, 6, false);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const ringIdx = Math.floor(i / 7);
+    const t = Math.min(1, ringIdx / segs);
+    curve.getPointAt(t, center);
+    v.fromBufferAttribute(pos, i);
+    const shrink = THREE.MathUtils.lerp(1, rEnd / rStart, t);
+    v.sub(center).multiplyScalar(shrink).add(center);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export function createCourtyardTexture() {
@@ -49,63 +120,63 @@ export function createCourtyardTexture() {
   c.height = size;
   const ctx = c.getContext('2d');
 
-  // Rice-paper / moonlight stone base
-  ctx.fillStyle = '#d6d0c3';
+  // Luminous warm Hanji stone base (밝은 한지 톤으로 수묵 대비 극대화)
+  ctx.fillStyle = '#e7e0d0';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle ink wash clouds on ground
-  for (let i = 0; i < 48; i++) {
+  // Soft layered ink-wash puddles (수묵 발묵)
+  for (let i = 0; i < 65; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const r = 60 + Math.random() * 190;
-    const g = ctx.createRadialGradient(x, y, 5, x, y, r);
-    const alpha = 0.04 + Math.random() * 0.07;
-    g.addColorStop(0, `rgba(18, 20, 26, ${alpha})`);
-    g.addColorStop(1, 'rgba(18, 20, 26, 0)');
+    const r = 45 + Math.random() * 170;
+    const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+    const alpha = 0.03 + Math.random() * 0.075;
+    g.addColorStop(0, `rgba(28, 30, 34, ${alpha})`);
+    g.addColorStop(0.65, `rgba(28, 30, 34, ${alpha * 0.35})`);
+    g.addColorStop(1, 'rgba(28, 30, 34, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Flagstone grid (박석) with organic ink strokes
-  ctx.strokeStyle = 'rgba(18, 19, 24, 0.36)';
-  ctx.lineWidth = 3;
+  // Hand-brushed irregular stone flagstone joints (거친 붓선 박석)
+  ctx.lineCap = 'round';
   const step = 128;
   for (let y = 0; y < size; y += step) {
     const offset = ((y / step) % 2) * 64;
     for (let x = -64; x < size + 64; x += step) {
       const px = x + offset;
-      ctx.strokeRect(px + 2, y + 2, step - 4, step - 4);
-      // Slight tone variation per stone
-      if ((x + y) % 256 === 0) {
-        ctx.fillStyle = 'rgba(20, 22, 28, 0.05)';
-        ctx.fillRect(px + 4, y + 4, step - 8, step - 8);
-      }
+      ctx.strokeStyle = `rgba(24, 25, 30, ${0.22 + Math.random() * 0.16})`;
+      ctx.lineWidth = 1.6 + Math.random() * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(px + 3, y + 3);
+      ctx.quadraticCurveTo(px + step * 0.5, y + (Math.random() - 0.5) * 4, px + step - 3, y + 3);
+      ctx.lineTo(px + step - 3, y + step - 3);
+      ctx.stroke();
     }
   }
 
-  // Fine ink cracks & brush speckles
-  ctx.strokeStyle = 'rgba(15, 16, 20, 0.42)';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 55; i++) {
+  // Calligraphic dry-brush ink cracks & speckles
+  for (let i = 0; i < 70; i++) {
     let x = Math.random() * size;
     let y = Math.random() * size;
+    ctx.strokeStyle = `rgba(20, 22, 26, ${0.24 + Math.random() * 0.22})`;
+    ctx.lineWidth = 1 + Math.random() * 1.4;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    for (let s = 0; s < 4; s++) {
-      x += (Math.random() - 0.5) * 45;
-      y += (Math.random() - 0.5) * 45;
+    for (let s = 0; s < 3; s++) {
+      x += (Math.random() - 0.5) * 44;
+      y += (Math.random() - 0.5) * 44;
       ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
 
-  // Ink-wash brush splatters
-  for (let i = 0; i < 160; i++) {
-    ctx.fillStyle = `rgba(12, 13, 18, ${0.08 + Math.random() * 0.16})`;
+  for (let i = 0; i < 200; i++) {
+    ctx.fillStyle = `rgba(18, 20, 24, ${0.06 + Math.random() * 0.15})`;
     ctx.beginPath();
-    ctx.arc(Math.random() * size, Math.random() * size, 1 + Math.random() * 4.5, 0, Math.PI * 2);
+    ctx.arc(Math.random() * size, Math.random() * size, 1 + Math.random() * 3.8, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -127,40 +198,39 @@ export function createCenterSealTexture() {
   const cx = size / 2;
   const cy = size / 2;
 
-  ctx.strokeStyle = 'rgba(16, 18, 24, 0.52)';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 224, 0, Math.PI * 2);
-  ctx.stroke();
+  // Hand-brushed calligraphy Ensō-like outer ring (일필휘지 먹원)
+  for (let k = 0; k < 5; k++) {
+    ctx.strokeStyle = `rgba(20, 22, 26, ${0.18 + k * 0.09})`;
+    ctx.lineWidth = 10 - k * 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 220 + (k - 2) * 2.2, 0.15 + k * 0.05, Math.PI * 2 - 0.1);
+    ctx.stroke();
+  }
 
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 194, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // 8 trigram-like calligraphic bars around the ring
+  // 8 trigrams (팔괘)
   for (let i = 0; i < 8; i++) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate((i * Math.PI) / 4);
-    ctx.fillStyle = 'rgba(16, 18, 24, 0.45)';
+    ctx.fillStyle = 'rgba(22, 24, 28, 0.52)';
     for (let b = 0; b < 3; b++) {
-      const y = -176 + b * 10;
+      const y = -174 + b * 11;
       if ((i + b) % 2 === 0) {
-        ctx.fillRect(-26, y, 52, 5);
+        ctx.fillRect(-26, y, 52, 6);
       } else {
-        ctx.fillRect(-26, y, 22, 5);
-        ctx.fillRect(4, y, 22, 5);
+        ctx.fillRect(-26, y, 22, 6);
+        ctx.fillRect(4, y, 22, 6);
       }
     }
     ctx.restore();
   }
 
-  // Subtle vermilion center stamp ring
-  ctx.strokeStyle = 'rgba(217, 56, 41, 0.28)';
-  ctx.lineWidth = 4;
+  // Vermilion stamp inner circle (주홍 인장 원)
+  ctx.strokeStyle = 'rgba(217, 56, 41, 0.34)';
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(cx, cy, 98, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 96, 0, Math.PI * 2);
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(c);
@@ -169,108 +239,143 @@ export function createCenterSealTexture() {
 }
 
 // =========================================================================
-// JOSEON WARRIOR (조선 무사) — Gat + Dopo + Hwando / Woldo
+// JOSEON WARRIOR (조선 무사) — Sculpted Gat + Layered Dopo + Curved Hwando
 // =========================================================================
 export function createWarriorMesh(style = 'hwando') {
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  // Flowing white/ivory dopo (도포) robe lower skirt
-  const robeGeo = new THREE.CylinderGeometry(0.32, 0.58, 1.05, 8);
-  const robe = new THREE.Mesh(robeGeo, inkMat(0xf0ebe0));
-  robe.position.y = 0.54;
-  robe.castShadow = true;
-  addInkOutline(robe, 1.08);
-  bodyPivot.add(robe);
+  // Inner white pleated dopo skirt (흰 도포 하의)
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.62, 1.05, 12), inkMat(0xf4efe4));
+  skirt.position.y = 0.54;
+  skirt.castShadow = true;
+  addInkOutline(skirt, 1.07);
+  bodyPivot.add(skirt);
 
-  // Dark ink sash (세조대) & crimson waist knot
-  const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.37, 0.16, 8), inkMat(0x14161c));
-  sash.position.y = 0.94;
-  bodyPivot.add(sash);
+  // Flowing split side panels of the outer coat (쾌자 자락)
+  const panelMat = inkMat(0x1f222a, { darkWash: true, doubleSided: true });
+  for (const sx of [-0.36, 0.36]) {
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.88, 0.42), panelMat);
+    flap.position.set(sx, 0.62, -0.04);
+    flap.rotation.z = sx > 0 ? -0.14 : 0.14;
+    addInkOutline(flap, 1.08);
+    bodyPivot.add(flap);
+  }
 
-  const knot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), inkMat(0xd93829, { emissive: 0x551010, emissiveIntensity: 0.4 }));
-  knot.position.set(0, 0.94, 0.34);
-  bodyPivot.add(knot);
-
-  // Torso / Jeogori & dark shoulder haori-like vest (쾌자)
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.31, 0.62, 8), inkMat(0x1b1e26));
-  torso.position.y = 1.26;
-  torso.castShadow = true;
-  addInkOutline(torso, 1.08);
-  bodyPivot.add(torso);
-
-  // Flowing scarf/cloak back panel
-  const cloak = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.85, 0.08), inkMat(0x15171e));
-  cloak.position.set(0, 1.02, -0.34);
-  cloak.rotation.x = 0.22;
-  addInkOutline(cloak, 1.09);
+  // Flowing back cloak panel (도포 뒷자락)
+  const cloak = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.96, 0.08), panelMat);
+  cloak.position.set(0, 0.95, -0.35);
+  cloak.rotation.x = 0.24;
+  addInkOutline(cloak, 1.08);
   bodyPivot.add(cloak);
 
-  // Head
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), inkMat(0xf2ece1));
-  head.position.y = 1.72;
-  addInkOutline(head, 1.09);
+  // Upper torso (쾌자 조끼) + crisp white dongjeong collar (동정)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.31, 0.64, 10), inkMat(0x20232c, { darkWash: true }));
+  torso.position.y = 1.28;
+  torso.castShadow = true;
+  addInkOutline(torso, 1.07);
+  bodyPivot.add(torso);
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.05, 6, 12, Math.PI * 1.4), inkMat(0xfaf6ec));
+  collar.rotation.x = Math.PI / 2 + 0.35;
+  collar.rotation.z = -0.7;
+  collar.position.set(0, 1.54, 0.08);
+  bodyPivot.add(collar);
+
+  // Wide traditional left sleeve (넓은 소매)
+  const leftSleeve = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.62, 8), inkMat(0xf4efe4));
+  leftSleeve.position.set(-0.46, 1.18, 0.06);
+  leftSleeve.rotation.z = -0.38;
+  addInkOutline(leftSleeve, 1.08);
+  bodyPivot.add(leftSleeve);
+
+  // Vermilion Sejodae (세조대) waist cord + hanging tassel
+  const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.37, 0.15, 10), inkMat(0x14161c));
+  sash.position.y = 0.96;
+  bodyPivot.add(sash);
+  const crimsonMat = inkMat(0xd93829, { emissive: 0x6b1212, emissiveIntensity: 0.35, map: null });
+  const knot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.15, 0.16), crimsonMat);
+  knot.position.set(0, 0.96, 0.35);
+  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.34, 6), crimsonMat);
+  tassel.position.set(0.06, 0.74, 0.38);
+  bodyPivot.add(knot, tassel);
+
+  // Head + jade-cyan glint eyes
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 10), inkMat(0xf4efe4));
+  head.position.y = 1.74;
+  addInkOutline(head, 1.08);
   bodyPivot.add(head);
 
-  // Glowing jade-cyan eyes under the gat brim
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
-  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.032, 0.04), eyeMat);
-  eyeL.position.set(-0.08, 1.73, 0.21);
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.04), eyeMat);
+  eyeL.position.set(-0.08, 1.75, 0.2);
   const eyeR = eyeL.clone();
   eyeR.position.x = 0.08;
   bodyPivot.add(eyeL, eyeR);
 
-  // Traditional Joseon Gat (갓) — wide flat brim + cylindrical crown
+  // Authentic Arched Joseon Gat (갓)
   const gatGroup = new THREE.Group();
-  gatGroup.position.y = 1.88;
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.04, 16), inkMat(0x111318));
+  gatGroup.position.y = 1.9;
+  const brim = new THREE.Mesh(createGatBrimGeo(0.76), inkMat(0x14161c, { darkWash: true, doubleSided: true }));
   brim.castShadow = true;
-  addInkOutline(brim, 1.05);
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.32, 12), inkMat(0x171a22));
-  crown.position.y = 0.17;
-  addInkOutline(crown, 1.08);
-  // Crimson gatkkeun (갓끈) ribbons
-  const ribbonMat = inkMat(0xd93829, { emissive: 0x6b1212, emissiveIntensity: 0.35 });
-  const ribbonL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.04), ribbonMat);
-  ribbonL.position.set(-0.18, -0.22, 0.14);
-  ribbonL.rotation.z = 0.12;
-  const ribbonR = ribbonL.clone();
-  ribbonR.position.x = 0.18;
-  ribbonR.rotation.z = -0.12;
-  gatGroup.add(brim, crown, ribbonL, ribbonR);
+  addInkOutline(brim, 1.045);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.36, 14), inkMat(0x1a1d24, { darkWash: true }));
+  crown.position.y = 0.2;
+  addInkOutline(crown, 1.07);
+  // Flowing red gatkkeun (갓끈)
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.024, 6, 12, Math.PI), crimsonMat);
+  strap.rotation.z = Math.PI;
+  strap.position.set(0, -0.08, 0.08);
+  gatGroup.add(brim, crown, strap);
   bodyPivot.add(gatGroup);
 
-  // Weapon Arm Pivot (rotates on slashes & spin)
+  // Weapon Arm Pivot + Curved Hwando / Woldo
   const weaponPivot = new THREE.Group();
-  weaponPivot.position.set(0, 1.22, 0);
+  weaponPivot.position.set(0, 1.24, 0);
   bodyPivot.add(weaponPivot);
 
   const arm = new THREE.Group();
-  arm.position.set(0.46, 0, 0.15);
+  arm.position.set(0.48, 0, 0.14);
   weaponPivot.add(arm);
 
-  // Hwando (환도) or Woldo (월도)
-  const bladeLen = style === 'woldo' ? 2.25 : 1.55;
-  const bladeWidth = style === 'woldo' ? 0.14 : 0.075;
-  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, style === 'woldo' ? 0.95 : 0.38, 6), inkMat(0x1a1c22));
-  hilt.rotation.x = Math.PI / 2;
-  hilt.position.z = style === 'woldo' ? 0.25 : 0.05;
-  const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 8), inkMat(0xf59e0b, { emissive: 0x553200, emissiveIntensity: 0.35 }));
-  guard.rotation.x = Math.PI / 2;
-  guard.position.z = style === 'woldo' ? 0.72 : 0.25;
-  const blade = new THREE.Mesh(
-    new THREE.BoxGeometry(0.032, bladeWidth, bladeLen),
-    inkMat(0xf8f6f0, { emissive: 0x2dd4bf, emissiveIntensity: 0.22 })
+  const rightSleeve = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.5, 8), inkMat(0xf4efe4));
+  rightSleeve.rotation.x = Math.PI / 2;
+  rightSleeve.position.set(0, -0.02, 0.02);
+  addInkOutline(rightSleeve, 1.08);
+  arm.add(rightSleeve);
+
+  const isWoldo = style === 'woldo';
+  const hilt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.038, isWoldo ? 1.05 : 0.42, 8),
+    inkMat(0x181a22)
   );
-  blade.position.z = (style === 'woldo' ? 0.72 : 0.25) + bladeLen / 2;
-  addInkOutline(blade, 1.15);
+  hilt.rotation.x = Math.PI / 2;
+  hilt.position.z = isWoldo ? 0.32 : 0.06;
 
-  arm.add(hilt, guard, blade);
+  const guard = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.11, 0.04, 10),
+    inkMat(0xd99b26, { emissive: 0x4a2f00, emissiveIntensity: 0.3, map: null })
+  );
+  guard.rotation.x = Math.PI / 2;
+  guard.position.z = isWoldo ? 0.84 : 0.27;
 
-  // Parry shield ring (hidden unless parrying)
+  const blade = new THREE.Mesh(
+    createCurvedBladeGeo(isWoldo),
+    inkMat(0xfaf8f2, { emissive: 0x2dd4bf, emissiveIntensity: 0.18, map: null })
+  );
+  blade.position.z = isWoldo ? 1.56 : 1.05;
+  addInkOutline(blade, 1.12);
+
+  // Pommel crimson tassel (검술)
+  const pommelTassel = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.26, 6), crimsonMat);
+  pommelTassel.rotation.x = -Math.PI / 2;
+  pommelTassel.position.z = isWoldo ? -0.32 : -0.25;
+
+  arm.add(hilt, guard, blade, pommelTassel);
+
   const parryRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.95, 1.18, 24),
+    new THREE.RingGeometry(0.98, 1.24, 28),
     new THREE.MeshBasicMaterial({ color: 0x2dd4bf, side: THREE.DoubleSide, transparent: true, opacity: 0.0 })
   );
   parryRing.rotation.x = -Math.PI / 2;
@@ -289,7 +394,7 @@ export function createWarriorMesh(style = 'hwando') {
 }
 
 // =========================================================================
-// JOSEON ENEMIES & YOKAI (좀비, 강시, 처녀귀신, 불도깨비, 구미호, 저승사자)
+// JOSEON ZOMBIES & YOKAI — Expressive Sumukhwa Silhouettes
 // =========================================================================
 export function createEnemyMesh(type, scale = 1) {
   const root = new THREE.Group();
@@ -301,208 +406,308 @@ export function createEnemyMesh(type, scale = 1) {
   let auraMesh = null;
 
   if (type === 'zombie') {
-    // 역병시 (Plague Zombie)
-    const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.46, 1.15, 7), inkMat(0xcac4b5));
-    robe.position.y = 0.6;
-    robe.castShadow = true;
-    addInkOutline(robe, 1.09);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 7), inkMat(0xb6b2a6));
-    head.position.set(0, 1.36, 0.1);
-    addInkOutline(head, 1.1);
+    // 역병시 (Hunched Tattered Hanbok Zombie)
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.44, 1.08, 9), inkMat(0xd6cfc0));
+    torso.position.set(0, 0.58, 0);
+    torso.rotation.x = 0.22;
+    torso.castShadow = true;
+    addInkOutline(torso, 1.08);
+    body.add(torso);
+
+    // Jagged tattered cloth strips hanging around waist
+    const ragMat = inkMat(0x282b33, { darkWash: true, doubleSided: true });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const rag = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.56, 4), ragMat);
+      rag.rotation.x = Math.PI;
+      rag.position.set(Math.cos(a) * 0.34, 0.42, Math.sin(a) * 0.34);
+      body.add(rag);
+    }
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 9, 8), inkMat(0xc4bfb2));
+    head.position.set(0, 1.32, 0.22);
+    head.rotation.z = 0.18;
+    addInkOutline(head, 1.09);
+
+    // Matted black hair cap
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), inkMat(0x14161c));
+    hair.position.set(0, 1.35, 0.2);
+    body.add(hair);
+
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
-    const eL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.04), eyeMat);
-    eL.position.set(-0.08, 1.38, 0.3);
+    const eL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.035, 0.04), eyeMat);
+    eL.position.set(-0.08, 1.32, 0.43);
     const eR = eL.clone();
     eR.position.x = 0.08;
-    // Outstretched zombie arms
-    const armMat = inkMat(0x282a30);
-    const aL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.62), armMat);
-    aL.position.set(-0.32, 1.05, 0.34);
-    const aR = aL.clone();
-    aR.position.x = 0.32;
-    body.add(robe, head, eL, eR, aL, aR);
+
+    // Gaunt outstretched clawed arms
+    const armMat = inkMat(0x2c2e36, { darkWash: true });
+    for (const sx of [-0.34, 0.34]) {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.045, 0.72, 6), armMat);
+      arm.rotation.x = Math.PI / 2 - 0.15;
+      arm.position.set(sx, 1.06, 0.42);
+      addInkOutline(arm, 1.12);
+      body.add(arm);
+    }
+    body.add(head, eL, eR);
   } else if (type === 'gangshi') {
-    // 철갑 강시 (Shielded Hopping Corpse with forehead talisman)
-    const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.5, 1.32, 8), inkMat(0x232630));
+    // 철갑 강시 (Burial-Robed Gangshi with Painted Talisman & Studded Timber Shield)
+    const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.54, 1.34, 10), inkMat(0x222530, { darkWash: true }));
     coat.position.y = 0.68;
     coat.castShadow = true;
-    addInkOutline(coat, 1.08);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), inkMat(0xc8c3b8));
-    head.position.y = 1.52;
-    addInkOutline(head, 1.1);
-    // Official hat (관모)
-    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 0.24, 8), inkMat(0x111318));
-    hat.position.y = 1.78;
-    addInkOutline(hat, 1.08);
-    // Yellow-vermilion forehead talisman (부적)
+    addInkOutline(coat, 1.07);
+
+    // Flared burial sleeves
+    for (const sx of [-0.46, 0.46]) {
+      const slv = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.55, 7), inkMat(0x1b1e26, { darkWash: true }));
+      slv.rotation.x = Math.PI / 2;
+      slv.position.set(sx, 1.08, 0.26);
+      addInkOutline(slv, 1.08);
+      body.add(slv);
+    }
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), inkMat(0xcac4b8));
+    head.position.y = 1.54;
+    addInkOutline(head, 1.09);
+
+    // Official Joseon/Qing corpse hat (관모)
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.06, 12), inkMat(0x12141a));
+    hatBrim.position.y = 1.72;
+    const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.26, 10), inkMat(0x171922));
+    hatTop.position.y = 1.86;
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), inkMat(0xd93829, { map: null }));
+    finial.position.y = 2.02;
+    addInkOutline(hatTop, 1.08);
+
+    // Hand-painted Talisman (부적) over forehead
     const talisman = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.36, 0.03),
-      inkMat(0xf59e0b, { emissive: 0xd93829, emissiveIntensity: 0.45 })
+      new THREE.PlaneGeometry(0.2, 0.44),
+      new THREE.MeshBasicMaterial({ map: createTalismanTexture(), side: THREE.DoubleSide })
     );
-    talisman.position.set(0, 1.48, 0.27);
-    // Heavy frontal iron-bound wooden shield
-    shieldMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.12, 1.24, 0.14),
-      inkMat(0x45423d)
+    talisman.position.set(0, 1.52, 0.29);
+
+    // Heavy Timber-Plank Iron-Studded Shield
+    shieldMesh = new THREE.Group();
+    shieldMesh.position.set(0, 0.88, 0.62);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.28, 0.14), inkMat(0x4b463f, { darkWash: true }));
+    board.castShadow = true;
+    addInkOutline(board, 1.07);
+    const ironBandTop = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.12, 0.17), inkMat(0x16181f));
+    ironBandTop.position.y = 0.42;
+    const ironBandBot = ironBandTop.clone();
+    ironBandBot.position.y = -0.42;
+    const emblem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.28, 0.18, 8),
+      inkMat(0xd93829, { emissive: 0x5c1111, emissiveIntensity: 0.35, map: null })
     );
-    shieldMesh.position.set(0, 0.85, 0.58);
-    shieldMesh.castShadow = true;
-    addInkOutline(shieldMesh, 1.08);
-    const bossStud = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 0.18, 8),
-      inkMat(0xd93829, { emissive: 0x6b1212, emissiveIntensity: 0.4 })
-    );
-    bossStud.rotation.x = Math.PI / 2;
-    bossStud.position.z = 0.03;
-    shieldMesh.add(bossStud);
-    body.add(coat, head, hat, talisman, shieldMesh);
+    emblem.rotation.x = Math.PI / 2;
+    emblem.position.z = 0.04;
+    shieldMesh.add(board, ironBandTop, ironBandBot, emblem);
+
+    body.add(coat, head, hatBrim, hatTop, finial, talisman, shieldMesh);
   } else if (type === 'gwishin') {
-    // 처녀귀신 (Floating White-Robed Maiden Specter)
-    const shroud = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.45, 9), inkMat(0xf5f2ea, { emissive: 0x203540, emissiveIntensity: 0.2 }));
-    shroud.position.y = 0.92;
+    // 처녀귀신 (Floating White Sobok Specter with Cascading Ink Hair)
+    const shroud = new THREE.Mesh(
+      new THREE.ConeGeometry(0.52, 1.5, 12),
+      inkMat(0xf7f3ea, { emissive: 0x1d3442, emissiveIntensity: 0.22 })
+    );
+    shroud.position.y = 0.96;
     shroud.castShadow = true;
-    addInkOutline(shroud, 1.08);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 9, 8), inkMat(0xfaf8f2));
-    head.position.y = 1.64;
-    addInkOutline(head, 1.1);
-    // Long cascading ink hair
-    const hair = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.36, 0.9, 8), inkMat(0x0c0d12));
-    hair.position.set(0, 1.38, -0.07);
-    addInkOutline(hair, 1.06);
+    addInkOutline(shroud, 1.07);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), inkMat(0xfbf8f2));
+    head.position.y = 1.68;
+    addInkOutline(head, 1.08);
+
+    // 5 curved ink-black hair strands cascading down
+    const hairMat = inkMat(0x0c0d12, { darkWash: true });
+    for (let i = -2; i <= 2; i++) {
+      const strand = new THREE.Mesh(
+        createCurvedTubeGeo(
+          [
+            new THREE.Vector3(i * 0.07, 1.84, -0.02),
+            new THREE.Vector3(i * 0.14, 1.42, -0.22),
+            new THREE.Vector3(i * 0.19, 0.82, -0.34),
+          ],
+          0.075,
+          0.018,
+          8
+        ),
+        hairMat
+      );
+      body.add(strand);
+    }
+
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const eL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.04), eyeMat);
-    eL.position.set(-0.07, 1.65, 0.2);
+    eL.position.set(-0.07, 1.69, 0.2);
     const eR = eL.clone();
     eR.position.x = 0.07;
+
     auraMesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.45, 0.62, 16),
+      new THREE.RingGeometry(0.48, 0.65, 20),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
     );
     auraMesh.rotation.x = -Math.PI / 2;
     auraMesh.position.y = 0.08;
-    body.add(shroud, head, hair, eL, eR, auraMesh);
+    body.add(shroud, head, eL, eR, auraMesh);
   } else if (type === 'dokkaebi') {
-    // 불도깨비 (Horned Crimson Dokkaebi with Spiked Club)
-    const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), inkMat(0x2a272b));
-    torso.scale.set(1.1, 1.25, 0.95);
-    torso.position.y = 1.05;
+    // 불도깨비 (Hulking Horned Dokkaebi with Spiked Club)
+    const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 1), inkMat(0x2c282e, { darkWash: true }));
+    torso.scale.set(1.12, 1.24, 0.92);
+    torso.position.y = 1.08;
+    torso.castShadow = true;
+    addInkOutline(torso, 1.07);
+
+    const loin = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.68, 0.48, 10), inkMat(0xd93829, { map: null }));
+    loin.position.y = 0.44;
+    addInkOutline(loin, 1.07);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), inkMat(0x3a343b, { darkWash: true }));
+    head.position.y = 1.9;
+    addInkOutline(head, 1.08);
+
+    // Curved ox-like Dokkaebi horns
+    const hornMat = inkMat(0xf2ece0);
+    for (const sx of [-1, 1]) {
+      const horn = new THREE.Mesh(
+        createCurvedTubeGeo(
+          [
+            new THREE.Vector3(sx * 0.16, 2.12, 0.04),
+            new THREE.Vector3(sx * 0.34, 2.38, 0.12),
+            new THREE.Vector3(sx * 0.28, 2.66, 0.22),
+          ],
+          0.085,
+          0.015,
+          8
+        ),
+        hornMat
+      );
+      addInkOutline(horn, 1.12);
+      body.add(horn);
+    }
+
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe63946 });
+    const eL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.05), eyeMat);
+    eL.position.set(-0.13, 1.94, 0.32);
+    const eR = eL.clone();
+    eR.position.x = 0.13;
+
+    // Spiked Dokkaebi Club (철퇴 방망이)
+    weaponPivot = new THREE.Group();
+    weaponPivot.position.set(0.78, 1.38, 0.16);
+    const club = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.1, 1.7, 9), inkMat(0x181920, { darkWash: true }));
+    club.position.y = 0.5;
+    addInkOutline(club, 1.08);
+    // Iron spikes around club head
+    for (let s = 0; s < 6; s++) {
+      const ang = (s / 6) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 5), inkMat(0xe63946, { map: null }));
+      spike.position.set(Math.cos(ang) * 0.24, 0.95 + (s % 2) * 0.22, Math.sin(ang) * 0.24);
+      spike.rotation.z = -Math.cos(ang) * (Math.PI / 2);
+      spike.rotation.x = Math.sin(ang) * (Math.PI / 2);
+      weaponPivot.add(spike);
+    }
+    weaponPivot.add(club);
+    body.add(torso, loin, head, eL, eR, weaponPivot);
+  } else if (type === 'gumiho') {
+    // 혈랑 구미호 (Fox Spirit with 7 Sweeping Calligraphic Tails)
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 1.08, 10), inkMat(0xf5f0e5));
+    torso.position.y = 0.66;
     torso.castShadow = true;
     addInkOutline(torso, 1.08);
-    const loin = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 0.45, 8), inkMat(0xd93829));
-    loin.position.y = 0.42;
-    addInkOutline(loin, 1.08);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 9, 8), inkMat(0x3a353b));
-    head.position.y = 1.88;
-    addInkOutline(head, 1.09);
-    // Two horns
-    const hornGeo = new THREE.ConeGeometry(0.09, 0.42, 6);
-    const hornMat = inkMat(0xf2ede2);
-    const hL = new THREE.Mesh(hornGeo, hornMat);
-    hL.position.set(-0.2, 2.2, 0.05);
-    hL.rotation.z = 0.3;
-    addInkOutline(hL, 1.12);
-    const hR = hL.clone();
-    hR.position.x = 0.2;
-    hR.rotation.z = -0.3;
-    // Glowing crimson eyes
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe63946 });
-    const eL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.05), eyeMat);
-    eL.position.set(-0.12, 1.92, 0.31);
-    const eR = eL.clone();
-    eR.position.x = 0.12;
-    // Spiked Club (도깨비 방망이)
-    weaponPivot = new THREE.Group();
-    weaponPivot.position.set(0.74, 1.35, 0.15);
-    const club = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.1, 1.6, 8), inkMat(0x18181f));
-    club.position.y = 0.45;
-    addInkOutline(club, 1.1);
-    weaponPivot.add(club);
-    body.add(torso, loin, head, hL, hR, eL, eR, weaponPivot);
-  } else if (type === 'gumiho') {
-    // 혈랑 구미호 (Agile Fox Spirit)
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 1.05, 8), inkMat(0xf2ede2));
-    torso.position.y = 0.65;
-    torso.castShadow = true;
-    addInkOutline(torso, 1.09);
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 6), inkMat(0xf5f0e6));
+
+    const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.18, 10), inkMat(0xd93829, { map: null }));
+    sash.position.y = 0.85;
+    body.add(sash);
+
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.46, 8), inkMat(0xf7f2e8));
     head.rotation.x = Math.PI / 2;
-    head.position.set(0, 1.34, 0.14);
-    addInkOutline(head, 1.1);
-    // Fox ears
-    const earGeo = new THREE.ConeGeometry(0.08, 0.28, 5);
-    const earMat = inkMat(0xd93829);
+    head.position.set(0, 1.36, 0.14);
+    addInkOutline(head, 1.09);
+
+    const earGeo = new THREE.ConeGeometry(0.075, 0.32, 6);
+    const earMat = inkMat(0xd93829, { map: null });
     const earL = new THREE.Mesh(earGeo, earMat);
-    earL.position.set(-0.14, 1.56, 0.05);
+    earL.position.set(-0.14, 1.58, 0.04);
     const earR = earL.clone();
     earR.position.x = 0.14;
-    // Fanning tails (구미호 꼬리)
-    for (let i = -2; i <= 2; i++) {
+
+    // 7 curved brushstroke tails (구미호 수묵 꼬리)
+    for (let i = -3; i <= 3; i++) {
+      const spread = i * 0.24;
+      const tailMat = inkMat(Math.abs(i) % 2 === 0 ? 0xf7f2e8 : 0xd93829, { map: null });
       const tail = new THREE.Mesh(
-        new THREE.ConeGeometry(0.11, 0.95, 6),
-        inkMat(i % 2 === 0 ? 0xf5f0e6 : 0xd93829)
+        createCurvedTubeGeo(
+          [
+            new THREE.Vector3(0, 0.65, -0.22),
+            new THREE.Vector3(spread * 0.9, 1.05 + Math.abs(i) * 0.06, -0.72),
+            new THREE.Vector3(spread * 1.45, 1.48 - Math.abs(i) * 0.08, -1.05),
+          ],
+          0.11,
+          0.02,
+          9
+        ),
+        tailMat
       );
-      tail.position.set(i * 0.18, 0.82, -0.45);
-      tail.rotation.x = -0.8;
-      tail.rotation.z = -i * 0.28;
       addInkOutline(tail, 1.1);
       body.add(tail);
     }
     body.add(torso, head, earL, earR);
   } else if (type === 'saja_boss') {
-    // BOSS: 저승사자 대장 (Grim Reaper Sovereign)
-    const mantle = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.15, 2.3, 10), inkMat(0x111218));
-    mantle.position.y = 1.25;
+    // BOSS: 저승사자 대장 (Grim Reaper Sovereign with Giant Arched Gat & Crescent Wolsando)
+    const mantle = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 1.24, 2.38, 12), inkMat(0x13151c, { darkWash: true }));
+    mantle.position.y = 1.26;
     mantle.castShadow = true;
-    addInkOutline(mantle, 1.07);
+    addInkOutline(mantle, 1.06);
 
-    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.52, 0.85, 8), inkMat(0x1f222d));
-    chest.position.y = 2.15;
-    addInkOutline(chest, 1.07);
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.54, 0.88, 10), inkMat(0x212430, { darkWash: true }));
+    chest.position.y = 2.18;
+    addInkOutline(chest, 1.06);
 
-    // Crimson chest seal
+    // Painted talisman chest seal
     const seal = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.72, 0.08),
-      inkMat(0xd93829, { emissive: 0xd93829, emissiveIntensity: 0.6 })
+      new THREE.PlaneGeometry(0.42, 0.84),
+      new THREE.MeshBasicMaterial({ map: createTalismanTexture(), side: THREE.DoubleSide })
     );
-    seal.position.set(0, 2.15, 0.58);
+    seal.position.set(0, 2.18, 0.64);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), inkMat(0xede8dc));
-    head.position.y = 2.86;
-    addInkOutline(head, 1.09);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), inkMat(0xf0eadc));
+    head.position.y = 2.88;
+    addInkOutline(head, 1.08);
 
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe63946 });
-    const eL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.06), eyeMat);
-    eL.position.set(-0.14, 2.88, 0.34);
+    const eL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.06), eyeMat);
+    eL.position.set(-0.14, 2.9, 0.34);
     const eR = eL.clone();
     eR.position.x = 0.14;
 
-    // Giant Grim Reaper Gat (대갓)
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.44, 0.07, 18), inkMat(0x0c0d12));
-    brim.position.y = 3.12;
+    // Giant Arched Grim Reaper Gat (대갓)
+    const brim = new THREE.Mesh(createGatBrimGeo(1.5), inkMat(0x0e1016, { darkWash: true, doubleSided: true }));
+    brim.position.y = 3.16;
     addInkOutline(brim, 1.04);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.44, 0.55, 12), inkMat(0x14161e));
-    crown.position.y = 3.42;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.46, 0.62, 14), inkMat(0x161922, { darkWash: true }));
+    crown.position.y = 3.5;
     addInkOutline(crown, 1.07);
 
-    // Giant Wolsando / Scythe
+    // Giant Curved Crescent Wolsando Glaive (거대 월산도)
     weaponPivot = new THREE.Group();
-    weaponPivot.position.set(0, 1.9, 0);
-    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 3.6, 8), inkMat(0x181a22));
+    weaponPivot.position.set(0, 1.95, 0);
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 3.8, 8), inkMat(0x181a22));
     staff.rotation.x = Math.PI / 2;
-    staff.position.set(1.05, 0, 1.2);
+    staff.position.set(1.1, 0, 1.25);
     const scytheBlade = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.38, 1.9),
-      inkMat(0xf5f0e6, { emissive: 0xe63946, emissiveIntensity: 0.45 })
+      createCurvedBladeGeo(true),
+      inkMat(0xf7f2e8, { emissive: 0xe63946, emissiveIntensity: 0.42, map: null })
     );
-    scytheBlade.position.set(1.05, 0, 2.95);
-    scytheBlade.rotation.y = 0.52;
-    addInkOutline(scytheBlade, 1.1);
+    scytheBlade.scale.setScalar(1.65);
+    scytheBlade.position.set(1.1, 0, 3.15);
+    addInkOutline(scytheBlade, 1.09);
     weaponPivot.add(staff, scytheBlade);
 
-    // Orbiting Underworld Ring
     auraMesh = new THREE.Mesh(
-      new THREE.RingGeometry(1.45, 1.72, 32),
-      new THREE.MeshBasicMaterial({ color: 0xe63946, side: THREE.DoubleSide, transparent: true, opacity: 0.48 })
+      new THREE.RingGeometry(1.5, 1.82, 32),
+      new THREE.MeshBasicMaterial({ color: 0xe63946, side: THREE.DoubleSide, transparent: true, opacity: 0.52 })
     );
     auraMesh.rotation.x = -Math.PI / 2;
     auraMesh.position.y = 0.09;
@@ -515,137 +720,204 @@ export function createEnemyMesh(type, scale = 1) {
 }
 
 // =========================================================================
-// RUINED JOSEON SHRINE COURTYARD (폐사당 아레나 + 바람 반응 수묵 잔디)
+// RUINED JOSEON SHRINE COURTYARD + SANSUHWA INK MOUNTAINS (수묵 산수화 아레나)
 // =========================================================================
 export function createArena(scene, arenaRadius = 24) {
   const group = new THREE.Group();
   scene.add(group);
 
-  // Courtyard stone floor
+  // Courtyard warm Hanji stone floor
   const floorTex = createCourtyardTexture();
   const floorMat = new THREE.MeshToonMaterial({
     map: floorTex,
-    gradientMap: getToonGradient(),
-    color: 0xd8d2c5,
+    gradientMap: getSumiGradient(),
+    color: 0xece5d6,
   });
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(arenaRadius + 4, 48), floorMat);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(arenaRadius + 4.5, 56), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   group.add(floor);
 
-  // Dark ink void surrounding the courtyard
+  // Misty Hanji ink-wash outer expanse fading into distant mountains
   const outer = new THREE.Mesh(
-    new THREE.RingGeometry(arenaRadius + 3.5, 85, 48),
-    new THREE.MeshBasicMaterial({ color: 0x090a0e, side: THREE.DoubleSide })
+    new THREE.RingGeometry(arenaRadius + 3.8, 120, 56),
+    new THREE.MeshBasicMaterial({ color: 0xcbc4b5, side: THREE.DoubleSide })
   );
   outer.rotation.x = -Math.PI / 2;
   outer.position.y = -0.04;
   group.add(outer);
 
-  // Center weathered stone seal
+  // Center brush-painted Bagua seal
   const seal = new THREE.Mesh(
-    new THREE.PlaneGeometry(11, 11),
+    new THREE.PlaneGeometry(11.5, 11.5),
     new THREE.MeshBasicMaterial({ map: createCenterSealTexture(), transparent: true, depthWrite: false })
   );
   seal.rotation.x = -Math.PI / 2;
   seal.position.y = 0.02;
   group.add(seal);
 
-  // Arena perimeter boundary ink ring
+  // Arena perimeter calligraphy ink ring
   const borderRing = new THREE.Mesh(
-    new THREE.RingGeometry(arenaRadius - 0.15, arenaRadius + 0.18, 64),
-    new THREE.MeshBasicMaterial({ color: 0x111318, side: THREE.DoubleSide })
+    new THREE.RingGeometry(arenaRadius - 0.16, arenaRadius + 0.22, 64),
+    new THREE.MeshBasicMaterial({ color: 0x14161c, side: THREE.DoubleSide })
   );
   borderRing.rotation.x = -Math.PI / 2;
   borderRing.position.y = 0.03;
   group.add(borderRing);
 
-  // North Ruined Shrine Gate (폐사당 일주문 / 기와 지붕)
+  // North Ruined Shrine Gate with Authentic Curved Giwa Roof (기와 처마 곡선 일주문)
   const gate = new THREE.Group();
   gate.position.set(0, 0, -(arenaRadius + 1.2));
-  const pillarMat = inkMat(0x282423);
-  const roofMat = inkMat(0x161820);
-  for (const sx of [-4.2, 4.2]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 6.2, 10), pillarMat);
-    p.position.set(sx, 3.1, 0);
+  const pillarMat = inkMat(0x2a2523, { darkWash: true });
+  const roofMat = inkMat(0x171921, { darkWash: true, doubleSided: true });
+  for (const sx of [-4.4, 4.4]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 6.4, 12), pillarMat);
+    p.position.set(sx, 3.2, 0);
     p.castShadow = true;
     addInkOutline(p, 1.07);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.55, 1.3), inkMat(0xbdb7aa));
-    base.position.set(sx, 0.27, 0);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.85, 0.6, 8), inkMat(0xcac3b5));
+    base.position.set(sx, 0.3, 0);
     addInkOutline(base, 1.06);
     gate.add(p, base);
   }
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.62, 0.72), inkMat(0xd93829));
-  lintel.position.set(0, 5.5, 0);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.64, 0.72), inkMat(0xb83226, { map: null }));
+  lintel.position.set(0, 5.55, 0);
   addInkOutline(lintel, 1.05);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(13.4, 0.85, 2.8), roofMat);
-  roof.position.set(0, 6.35, 0);
-  addInkOutline(roof, 1.04);
-  // Curved giwa eaves tips
-  for (const sx of [-6.9, 6.9]) {
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.45, 2.9), roofMat);
-    tip.position.set(sx, 6.65, 0);
-    tip.rotation.z = sx > 0 ? 0.32 : -0.32;
-    addInkOutline(tip, 1.06);
-    gate.add(tip);
+
+  // Curved Upturned Korean Giwa Roof Silhouette (처마 곡선)
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-7.6, 0.55);
+  roofShape.quadraticCurveTo(-5.8, -0.15, 0, -0.05);
+  roofShape.quadraticCurveTo(5.8, -0.15, 7.6, 0.55);
+  roofShape.lineTo(6.3, 1.45);
+  roofShape.quadraticCurveTo(0, 2.25, -6.3, 1.45);
+  roofShape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 2.8, bevelEnabled: false, curveSegments: 12 });
+  roofGeo.center();
+  const curvedRoof = new THREE.Mesh(roofGeo, roofMat);
+  curvedRoof.position.set(0, 6.65, 0);
+  addInkOutline(curvedRoof, 1.035);
+  gate.add(curvedRoof);
+
+  // Hanging torn talismans from the gate lintel
+  for (const tx of [-2.4, 0, 2.4]) {
+    const strip = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.42, 1.05),
+      new THREE.MeshBasicMaterial({ map: createTalismanTexture(), side: THREE.DoubleSide })
+    );
+    strip.position.set(tx, 4.75, 0.4);
+    strip.rotation.z = (tx === 0 ? 0.05 : tx > 0 ? -0.1 : 0.12);
+    gate.add(strip);
   }
   group.add(gate);
 
-  // Stone Lanterns (석등) around the courtyard with flickering lights
+  // Stone Lanterns (석등) with Jade Dokkaebi Flame
   const lanternFlames = [];
   for (let i = 0; i < 6; i++) {
     const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
-    const lx = Math.cos(ang) * (arenaRadius + 0.8);
-    const lz = Math.sin(ang) * (arenaRadius + 0.8);
+    const lx = Math.cos(ang) * (arenaRadius + 0.9);
+    const lz = Math.sin(ang) * (arenaRadius + 0.9);
     const lantern = new THREE.Group();
     lantern.position.set(lx, 0, lz);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 2.2, 6), inkMat(0x9a958b));
-    post.position.y = 1.1;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.62, 0.42, 6), inkMat(0xb8b1a4));
+    base.position.y = 0.21;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 1.9, 6), inkMat(0xcac3b5));
+    post.position.y = 1.3;
     addInkOutline(post, 1.08);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.55, 6), inkMat(0x3a3c42));
-    cap.position.y = 2.85;
-    addInkOutline(cap, 1.08);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.84, 0.62, 6), inkMat(0x32353d, { darkWash: true }));
+    cap.position.y = 2.95;
+    addInkOutline(cap, 1.07);
     const flame = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.OctahedronGeometry(0.26, 0),
       new THREE.MeshBasicMaterial({ color: 0x2dd4bf })
     );
-    flame.position.y = 2.35;
+    flame.position.y = 2.4;
     lanternFlames.push(flame);
-    lantern.add(post, cap, flame);
+    lantern.add(base, post, cap, flame);
     group.add(lantern);
   }
 
-  // Gnarled Ink Pine Trees (소나무) & Broken Wall Segments outside the arena
+  // Sculpted Gnarled Korean Ink Pine Trees (수묵 소나무)
   for (let i = 0; i < 10; i++) {
     const ang = (i / 10) * Math.PI * 2 + 0.25;
-    if (Math.abs(Math.sin(ang) + 1) < 0.14 && Math.abs(Math.cos(ang)) < 0.35) continue;
-    const dist = arenaRadius + 3.2 + (i % 3) * 1.4;
+    if (Math.abs(Math.sin(ang) + 1) < 0.16 && Math.abs(Math.cos(ang)) < 0.38) continue;
+    const dist = arenaRadius + 3.4 + (i % 3) * 1.5;
     const tree = new THREE.Group();
     tree.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 4.4, 7), inkMat(0x1b1a1f));
-    trunk.position.y = 2.1;
-    trunk.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.14;
-    addInkOutline(trunk, 1.08);
+    tree.rotation.y = ang + Math.PI / 2;
+
+    const bend = i % 2 === 0 ? 1 : -1;
+    const trunk = new THREE.Mesh(
+      createCurvedTubeGeo(
+        [
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(bend * 0.65, 2.0, 0.2),
+          new THREE.Vector3(bend * 1.45, 3.9, -0.15),
+          new THREE.Vector3(bend * 0.85, 5.1, 0.1),
+        ],
+        0.38,
+        0.14,
+        10
+      ),
+      inkMat(0x1b1d23, { darkWash: true })
+    );
+    addInkOutline(trunk, 1.07);
     tree.add(trunk);
-    for (let c = 0; c < 3; c++) {
-      const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45 - c * 0.24, 0), inkMat(0x161920));
-      canopy.scale.set(1.3, 0.55, 1.2);
-      canopy.position.set((c - 1) * 0.9, 3.8 + c * 0.65, (c % 2) * 0.5);
-      addInkOutline(canopy, 1.06);
-      tree.add(canopy);
+
+    // Classic flat layered Sumukhwa pine needle pads
+    const padCoords = [
+      [bend * 1.7, 3.8, 0.1, 1.9],
+      [bend * 0.4, 4.6, -0.3, 1.65],
+      [bend * 1.1, 5.35, 0.25, 1.45],
+    ];
+    for (const [px, py, pz, r] of padCoords) {
+      const pad = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), inkMat(0x1a1e24, { darkWash: true }));
+      pad.scale.set(1.35, 0.34, 1.15);
+      pad.position.set(px, py, pz);
+      addInkOutline(pad, 1.06);
+      tree.add(pad);
     }
     group.add(tree);
   }
 
-  // Wind-Reactive Ink Grass (InstancedMesh with custom vertex shader!)
+  // Distant Layered Sansuhwa Ink Mountains (원경 수묵 산수화 농담 실루엣!)
+  const mountainGroup = new THREE.Group();
+  const layers = [
+    { radius: 56, color: 0x4b4e54, peaks: 18, minH: 10, maxH: 22, y: -1 },
+    { radius: 74, color: 0x8d8b84, peaks: 22, minH: 16, maxH: 34, y: -1 },
+  ];
+  for (const lay of layers) {
+    const mMat = new THREE.MeshBasicMaterial({ color: lay.color, side: THREE.DoubleSide });
+    for (let i = 0; i < lay.peaks; i++) {
+      const a = (i / lay.peaks) * Math.PI * 2;
+      const h = lay.minH + ((i * 37) % 100) / 100 * (lay.maxH - lay.minH);
+      const w = 13 + ((i * 53) % 100) / 100 * 11;
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(w, h, 5), mMat);
+      peak.position.set(Math.cos(a) * lay.radius, lay.y + h * 0.42, Math.sin(a) * lay.radius);
+      peak.rotation.y = a;
+      mountainGroup.add(peak);
+    }
+  }
+  group.add(mountainGroup);
+
+  // Tapered Calligraphic Orchid/Reed Blades (난초/갈대 붓터치 잔디!)
   const grassCount = 520;
-  const bladeGeo = new THREE.PlaneGeometry(0.14, 0.72, 1, 3);
-  bladeGeo.translate(0, 0.36, 0);
+  const bladeGeo = new THREE.PlaneGeometry(0.14, 0.85, 1, 4);
+  bladeGeo.translate(0, 0.425, 0);
+  // Taper the vertices cleanly to a sharp calligraphic brush tip!
+  const bPos = bladeGeo.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    const y = bPos.getY(i);
+    const t = y / 0.85;
+    bPos.setX(i, bPos.getX(i) * (1 - t * 0.92));
+    bPos.setZ(i, Math.pow(t, 2) * 0.18); // gentle natural arch
+  }
+  bladeGeo.computeVertexNormals();
 
   const grassUniforms = {
     uTime: { value: 0 },
     uHero: { value: new THREE.Vector3(0, 0, 0) },
-    uShock: { value: new THREE.Vector4(0, 0, -10, 0) }, // x, z, time, strength
+    uShock: { value: new THREE.Vector4(0, 0, -10, 0) },
   };
 
   const grassMat = new THREE.ShaderMaterial({
@@ -660,16 +932,15 @@ export function createArena(scene, arenaRadius = 24) {
         vH = uv.y;
         vec3 pos = position;
         vec4 worldBase = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        float sway = sin(uTime * 2.2 + worldBase.x * 0.35 + worldBase.z * 0.28) * 0.22;
+        float sway = sin(uTime * 2.1 + worldBase.x * 0.35 + worldBase.z * 0.28) * 0.24;
         vec2 toBlade = worldBase.xz - uHero.xz;
         float dist = length(toBlade) + 0.001;
-        vec2 push = (toBlade / dist) * smoothstep(2.6, 0.2, dist) * 0.65;
-        // Shockwave push
+        vec2 push = (toBlade / dist) * smoothstep(2.6, 0.2, dist) * 0.7;
         vec2 sDir = worldBase.xz - uShock.xy;
         float sDist = length(sDir) + 0.001;
         float sAge = max(0.0, uTime - uShock.z);
         float sWave = exp(-sAge * 4.5) * smoothstep(5.5, 0.3, sDist) * uShock.w;
-        push += (sDir / sDist) * sWave * 0.9;
+        push += (sDir / sDist) * sWave * 0.95;
 
         pos.x += (sway + push.x) * vH * vH;
         pos.z += (sway * 0.6 + push.y) * vH * vH;
@@ -679,8 +950,8 @@ export function createArena(scene, arenaRadius = 24) {
     fragmentShader: `
       varying float vH;
       void main() {
-        vec3 baseCol = vec3(0.06, 0.07, 0.09);
-        vec3 tipCol = vec3(0.22, 0.24, 0.27);
+        vec3 baseCol = vec3(0.07, 0.08, 0.1);
+        vec3 tipCol = vec3(0.24, 0.25, 0.28);
         gl_FragColor = vec4(mix(baseCol, tipCol, vH), 1.0);
       }
     `,
@@ -690,13 +961,12 @@ export function createArena(scene, arenaRadius = 24) {
   const dummy = new THREE.Object3D();
   for (let i = 0; i < grassCount; i++) {
     const a = Math.random() * Math.PI * 2;
-    // Cluster grass near outer edges and patches
-    const r = i < 360
-      ? arenaRadius * (0.68 + Math.random() * 0.42)
-      : arenaRadius * (0.2 + Math.random() * 0.55);
+    const r = i < 380
+      ? arenaRadius * (0.72 + Math.random() * 0.36)
+      : arenaRadius * (0.28 + Math.random() * 0.45);
     dummy.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    dummy.rotation.y = Math.random() * Math.PI;
-    const s = 0.7 + Math.random() * 0.85;
+    dummy.rotation.y = Math.random() * Math.PI * 2;
+    const s = 0.72 + Math.random() * 0.9;
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     grassMesh.setMatrixAt(i, dummy.matrix);
@@ -704,10 +974,16 @@ export function createArena(scene, arenaRadius = 24) {
   grassMesh.instanceMatrix.needsUpdate = true;
   group.add(grassMesh);
 
-  // Giant Moon Backdrop (북쪽 하늘의 거대한 보름달)
-  const moonMat = new THREE.MeshBasicMaterial({ color: 0xf4efe4, fog: false });
-  const moon = new THREE.Mesh(new THREE.CircleGeometry(9.5, 36), moonMat);
-  moon.position.set(0, 14, -(arenaRadius + 28));
+  // Hand-Brushed Textured Full Moon (수묵 보름달)
+  const moonMat = new THREE.MeshBasicMaterial({
+    map: createMoonTexture(),
+    color: 0xf6f0e2,
+    transparent: true,
+    fog: false,
+    depthWrite: false,
+  });
+  const moon = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), moonMat);
+  moon.position.set(0, 14.5, -(arenaRadius + 30));
   group.add(moon);
 
   return {
